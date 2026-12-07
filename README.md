@@ -22,7 +22,7 @@ Safe work runs by itself. Risky work waits for your YES on Telegram.
 
 *In Spain we call it "el capataz" (the foreman). Inside the code it is called `puente`, "bridge" in Spanish, so you will see both names.*
 
-*[Leer en español](README.es.md)*
+*[Leer en español](README.es.md) · [اردو](README.ur.md)*
 
 </div>
 

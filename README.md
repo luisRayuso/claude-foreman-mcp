@@ -12,6 +12,7 @@ The bridge between Claude (the chat) and Claude Code, on your own server. No mor
 [![python](https://img.shields.io/badge/python-3.12%2B-63d68a?labelColor=12161c)](#requirements)
 [![mcp](https://img.shields.io/badge/MCP-server-63d68a?labelColor=12161c)](https://modelcontextprotocol.io/)
 [![platform](https://img.shields.io/badge/server-Linux-63d68a?labelColor=12161c)](#requirements)
+[![Follow on LinkedIn](https://img.shields.io/badge/Follow%20on-LinkedIn-0A66C2?labelColor=12161c)](https://www.linkedin.com/in/luisrayuso)
 
 Your Claude chat hands work to **Claude Code running on your own server**.
 Safe work runs by itself. Risky work waits for your YES on Telegram.
@@ -255,3 +256,7 @@ folders with `production = true`.
 ## License
 
 [MIT](LICENSE) © Luis Rueda Ayuso. Provided as is, without warranty of any kind.
+
+---
+
+Follow the project on LinkedIn: [Luis Rueda Ayuso](https://www.linkedin.com/in/luisrayuso) · [Kelvyx](https://www.linkedin.com/company/kelvyx/)

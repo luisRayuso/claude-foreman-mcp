@@ -12,6 +12,7 @@ El puente entre Claude (el chat) y Claude Code, en tu propio servidor. Se acabó
 [![python](https://img.shields.io/badge/python-3.12%2B-63d68a?labelColor=12161c)](#requisitos)
 [![mcp](https://img.shields.io/badge/MCP-server-63d68a?labelColor=12161c)](https://modelcontextprotocol.io/)
 [![platform](https://img.shields.io/badge/servidor-Linux-63d68a?labelColor=12161c)](#requisitos)
+[![Seguir en LinkedIn](https://img.shields.io/badge/Seguir%20en-LinkedIn-0A66C2?labelColor=12161c)](https://www.linkedin.com/in/luisrayuso)
 
 Tu chat de Claude le encarga el trabajo a **Claude Code funcionando en tu propio servidor**.
 Lo seguro se hace solo. Lo arriesgado espera tu SÍ en Telegram.
@@ -259,3 +260,7 @@ seguridad y marca las carpetas de producción con `production = true`.
 ## Licencia
 
 [MIT](LICENSE) © Luis Rueda Ayuso. Se entrega "tal cual", sin garantía de ningún tipo.
+
+---
+
+Sigue el proyecto en LinkedIn: [Luis Rueda Ayuso](https://www.linkedin.com/in/luisrayuso) · [Kelvyx](https://www.linkedin.com/company/kelvyx/)

@@ -16,8 +16,8 @@ Puente lets an AI run commands on your server. Read this before installing it.
   runs before every action sends those through the same filter.
 - **Commands are read the way the shell reads them.** Anything that lets the
   shell see something different from what the filter reads is always asked:
-  backslashes, braces (`.{e,x}nv`), parentheses, `$`, backticks and
-  redirections. Read-only commands run on their own only with options known to
+  backslashes, braces (`.{e,x}nv`), parentheses, `$`, backticks,
+  redirections and `#` outside quotes (a comment can hide a second command). Read-only commands run on their own only with options known to
   be safe (no `date -f`, `file -f`, `grep -f`, `cp -t`, `cp --backup`...).
 - **git only in a real repository.** `git status`, `git diff` and the others
   run on their own only if the project has its own `.git`. Without it, git
@@ -30,8 +30,10 @@ Puente lets an AI run commands on your server. Read this before installing it.
   settings, hooks or `CLAUDE.md` from the project, and writing in `.git/` or
   `.claude/` is always asked to you (git and Claude Code can run commands
   configured there).
-- **Secrets are blocked by name.** `.env` files (also written with tricks such
-  as `.e''nv`, `.e*` or `--include=*nv`), the folders in `secret_paths` (also
+- **Secrets are blocked by name.** `.env` files and everything that starts with
+  `.env` except the templates (`.envrc`, `.env-prod`...; also written with tricks
+  such as `.e''nv`, `.e*`, `--include=*nv` or a filter like `*.local` that
+  reaches `.env.local`), the folders in `secret_paths` (also
   written as `~/...` or `$HOME/...`) and commands that dump the environment are
   blocked, and text that looks like a key is refused on the shared board and in
   the mailbox. Puente removes its own key and Telegram token from the

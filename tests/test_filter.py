@@ -278,6 +278,59 @@ class FilterTest(unittest.TestCase):
         self.assertEqual(self.bash("cat outsid?/x.txt"), ASK)
         self.assertEqual(self.bash("ls out*"), ASK)
 
+    # --- holes found in the third review (12/12/2026): must NOT run on their own ---
+    def test_comment_cannot_hide_a_command(self):
+        # For the shell, a quote after '#' is part of a comment, not a quote: the second
+        # line would run. The filter used to read both lines as one quoted text.
+        for cmd in ["echo a #'\ntouch PWNED #'", 'ls #"\ntouch PWNED #"', "echo a#'\ntouch PWNED #'",
+                    "echo a #' ; touch PWNED #'", "cat app.py # it's\nrm app.py # isn't it",
+                    "ls # just a comment"]:
+            self.assertEqual(self.bash(cmd), ASK, cmd)
+            self.assertEqual(self.bash(cmd, self.prod), ASK, cmd)
+        for cmd in ["grep -n '#' app.py", 'grep -n "# TODO" app.py', "grep -c '#!/bin' app.py"]:
+            self.assertEqual(self.bash(cmd), ALLOW, cmd)     # '#' inside quotes is plain text
+
+    def test_grep_include_written_apart(self):
+        with open(os.path.join(self.proj, ".env"), "w") as f:
+            f.write("X=1\n")
+        flt = PermissionFilter(self.cfg, Project("proj", self.proj))
+        for cmd in ["grep -r --include=*.py --include '*nv' = .", "grep -r --include=*.py --include '*' = .",
+                    "grep -r --include=*.py --inc '*nv' = .", "grep -rn --include '*.py' foo .",
+                    "grep --exclude-from /etc/passwd foo app.py", "grep -r --exclude-dir x foo ."]:
+            self.assertNotEqual(self.bash(cmd, flt), ALLOW, cmd)
+        for cmd in ["grep -rn --include=*.py foo .", "grep -rn --include=*.py --exclude-dir=x foo .",
+                    "grep -n -A 3 foo app.py", "grep -m 1 foo app.py", "grep -n -e foo app.py"]:
+            self.assertEqual(self.bash(cmd, flt), ALLOW, cmd)
+
+    def test_narrow_filter_that_reaches_env_files(self):
+        for name in (".env.local", ".env.staging", ".env.yml"):
+            with open(os.path.join(self.proj, name), "w") as f:
+                f.write("X=1\n")
+        flt = PermissionFilter(self.cfg, Project("proj", self.proj))
+        for data in [{"glob": "*.local"}, {"glob": "*.staging"}, {"glob": "*.{py,staging}"},
+                     {"glob": "src/**/*.local"}, {"type": "yaml"}, {"glob": "*.yml"}]:
+            self.assertEqual(flt.decide("Grep", {"pattern": "x", **data}).action, DENY, data)
+        for cmd in ["grep -rn --include=*.staging = .", "grep -rn --include=*.py --include=*.staging = .",
+                    "grep -rn --inc=*.staging = ."]:
+            self.assertEqual(self.bash(cmd, flt), DENY, cmd)
+        for data in [{"glob": "*.py"}, {"type": "py"}, {"glob": "*.md"}]:
+            self.assertEqual(flt.decide("Grep", {"pattern": "x", **data}).action, ALLOW, data)
+        self.assertEqual(self.bash("grep -rn --include=*.py foo .", flt), ALLOW)
+
+    def test_env_files_with_other_names(self):
+        for name in [".envrc", ".env-prod", ".env_local", ".env.staging", "prod.env"]:
+            for tool, key in (("Read", "file_path"), ("Edit", "file_path"), ("Write", "file_path")):
+                self.assertEqual(self.f.decide(tool, {key: name}).action, DENY, f"{tool} {name}")
+            self.assertEqual(self.f.decide("Grep", {"pattern": "x", "path": name}).action, DENY, name)
+            self.assertEqual(self.bash(f"cat {name}"), DENY, name)
+        self.assertEqual(self.f.decide("Read", {"file_path": ".env.example"}).action, ALLOW)
+        self.assertEqual(self.f.decide("Read", {"file_path": "environment.py"}).action, ALLOW)
+        with open(os.path.join(self.proj, ".envrc"), "w") as f:      # .envrc alone also makes the
+            f.write("export X=1\n")                                  # folder "a folder with secrets"
+        flt = PermissionFilter(self.cfg, Project("proj", self.proj))
+        self.assertEqual(self.bash("grep -rn foo .", flt), ASK)
+        self.assertEqual(flt.decide("Grep", {"pattern": "x"}).action, DENY)
+
 
 class SecretsTest(unittest.TestCase):
     def test_detects(self):

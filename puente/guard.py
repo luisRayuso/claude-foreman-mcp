@@ -13,7 +13,14 @@ import re
 import shlex
 
 ALLOWED_TEMPLATES = (".env.example", ".env.sample", ".env.dist", ".env.template")
-_ENV_NAMES = (".env", ".env.local", ".env.production", ".env.prod", ".env.dev")
+_ENV_NAMES = (".env", ".env.local", ".env.production", ".env.prod", ".env.dev", ".envrc")
+
+
+def is_env_name(name: str) -> bool:
+    """True if a file NAME is an environment file with secrets: .env, .env.local, .envrc,
+    .env-prod, .env_old, prod.env... Everything that starts with '.env' except the templates
+    (.env.example and the like), and everything that ends in '.env'."""
+    return name not in ALLOWED_TEMPLATES and (name.startswith(".env") or name.endswith(".env"))
 
 
 def _shell_words(command: str) -> list[str]:
@@ -38,7 +45,7 @@ def names_env_file(command: str) -> bool:
             name = os.path.basename(part)
             if not name or name in ALLOWED_TEMPLATES:
                 continue
-            if name == ".env" or name.startswith(".env.") or name.endswith(".env"):
+            if is_env_name(name):
                 return True
             # In the shell, * ? and [] never reach dot files unless the pattern starts
             # with a dot (.e*, .*): 'ls *' does not touch .env.
@@ -92,9 +99,7 @@ def is_secret_file(path: str, secret_paths: list[str], base: str | None = None) 
     if real != str(path) and is_secret_file(real, secret_paths):
         return True  # a symlink with an innocent name pointing to a secret
     name = os.path.basename(str(path).strip().strip("'\""))
-    if name in ALLOWED_TEMPLATES:
-        return False
-    return name == ".env" or name.startswith(".env.") or name.endswith(".env")
+    return is_env_name(name)
 
 
 def touches_secret(tool: str, data: dict, folder: str, secret_paths: list[str]) -> str | None:

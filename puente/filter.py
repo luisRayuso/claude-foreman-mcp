@@ -8,6 +8,7 @@ When in doubt, it ASKS. This module has no side effects and is fully testable.
 """
 from __future__ import annotations
 
+import fnmatch
 import glob
 import os
 import re
@@ -16,7 +17,7 @@ import time
 from dataclasses import dataclass
 
 from .config import Config, Project
-from .guard import is_secret_file, touches_secret
+from .guard import is_env_name, is_secret_file, touches_secret
 
 ALLOW, DENY, ASK = "allow", "deny", "ask"
 
@@ -78,6 +79,17 @@ GIT_BRANCH_SAFE = {"-a", "-r", "-v", "-vv", "--all", "--remotes", "--verbose", "
 GREP_SAFE_TYPES = {"py", "js", "ts", "php", "html", "css", "json", "md", "markdown", "go", "rust",
                    "java", "ruby", "c", "cpp", "yaml", "toml", "sql", "xml", "txt", "vue", "svelte",
                    "swift", "kotlin", "csharp", "lua", "sass", "less"}
+# Other file endings those types also cover (a file called .env.yml is reached by type "yaml").
+GREP_TYPE_ENDINGS = {"js": {"mjs", "cjs", "jsx"}, "ts": {"tsx", "mts", "cts"}, "html": {"htm"},
+                     "markdown": {"md"}, "md": {"markdown"}, "rust": {"rs"}, "ruby": {"rb"},
+                     "cpp": {"cc", "cxx", "hpp", "hh", "h"}, "c": {"h"}, "yaml": {"yml"},
+                     "kotlin": {"kt", "kts"}, "csharp": {"cs"}, "sass": {"scss"}}
+# grep options that take a value. Written apart from it (--include '*nv', --exclude-from FILE)
+# the filter would take the value for the text to search and never check it: always asked.
+GREP_LONG_WITH_VALUE = ("--include", "--exclude", "--exclude-from", "--exclude-dir", "--file",
+                        "--regexp", "--max-count", "--after-context", "--before-context", "--context",
+                        "--devices", "--directories", "--binary-files", "--label")
+GREP_SHORT_WITH_VALUE = "ABCmdD"
 
 RISK_HINTS = [
     (r"\b(rm|rmdir|shred|unlink|truncate)\b|-delete\b", "it deletes files"),
@@ -140,7 +152,10 @@ def scan_shell(command: str) -> tuple[str, str | None]:
     Returns (the command without the text inside single quotes, problem). The problem
     is anything that makes the shell see something different from what the filter
     reads: a backslash (it can hide a quote: echo \\" ; rm x ; echo \\"), braces
-    (.{e,x}nv becomes .env), parentheses (a sub-shell) or control characters."""
+    (.{e,x}nv becomes .env), parentheses (a sub-shell), control characters or a '#'
+    outside quotes. For the shell, '#' starts a comment that ends with the line, and a
+    quote inside a comment is NOT a quote: in "echo a #'" + new line + "rm x #'" the
+    filter would see one quoted text, and the shell would run the second line."""
     out, state, problem = [], None, None
     for ch in command:
         if state == "'":
@@ -163,6 +178,8 @@ def scan_shell(command: str) -> tuple[str, str | None]:
             problem = problem or "uses braces (the shell turns them into other names)"
         elif ch in "()":
             problem = problem or "uses parentheses (a hidden sub-command)"
+        elif ch == "#":
+            problem = problem or "has a '#' outside quotes (a comment can hide another command)"
         out.append(ch)
     if state:
         problem = problem or "has unbalanced quotes"
@@ -235,6 +252,7 @@ class PermissionFilter:
         self.project = project
         self.folder = os.path.realpath(project.path)
         self._has_secret_files: bool | None = None
+        self._secret_names: set[str] = set()
         # When this task started: scripts written after it are "new" and always asked.
         self.started = SERVER_STARTED if started is None else started
 
@@ -322,12 +340,30 @@ class PermissionFilter:
                 if root.count(os.sep) - base_depth >= 4:
                     dirs[:] = []
                 dirs[:] = [d for d in dirs if d not in (".git", "node_modules", "venv", ".venv")]
-                if any(f == ".env" or f.startswith(".env.") and not f.endswith(
-                        (".example", ".sample", ".dist", ".template")) or f.endswith(".env") for f in files):
-                    found = True
-                    break
+                for f in files:
+                    if is_env_name(f) and not (f.startswith(".env") and f.endswith(
+                            (".example", ".sample", ".dist", ".template"))):
+                        found = True
+                        self._secret_names.add(f)
             self._has_secret_files = found
         return self._has_secret_files
+
+    def _filter_reaches_secret(self, pattern: str) -> bool:
+        """True if a search filter that looks narrow (*.local, *.staging) matches one of the
+        .env files of this folder (.env.local, .env.staging): search tools look at the name
+        only, and for them '*' does reach dot files."""
+        self.folder_has_secret_files()
+        for alt in _alternatives(str(pattern).strip()):
+            name = alt.replace("\\", "/").split("/")[-1]
+            if any(fnmatch.fnmatchcase(secret.lower(), name.lower()) for secret in self._secret_names):
+                return True
+        return False
+
+    def _type_reaches_secret(self, kind: str) -> bool:
+        """The same for a file type of the search tool: type 'yaml' reaches .env.yml."""
+        self.folder_has_secret_files()
+        endings = {kind} | GREP_TYPE_ENDINGS.get(kind, set())
+        return any(secret.lower().rsplit(".", 1)[-1] in endings for secret in self._secret_names)
 
     def _path_args_ok(self, args: list[str], read_only: bool) -> str | None:
         """Every path-like argument must stay in the folder (or a readable system path when only reading)."""
@@ -438,6 +474,15 @@ class PermissionFilter:
                 if a in ("-e", "--regexp"):
                     skip, pattern_done = True, True
                     continue
+                if a.startswith("--") and "=" not in a and len(a) > 2 \
+                        and any(full.startswith(a) for full in GREP_LONG_WITH_VALUE):
+                    return (f"grep option with its value written apart ({a}): the filter cannot "
+                            "check it. Repeat it joined with '=', for example --include=*.py")
+                if a.startswith("-") and not a.startswith("--") and a[-1:] in GREP_SHORT_WITH_VALUE \
+                        and len(a) > 1:
+                    skip = True  # -A 3, -m 5, -d skip: the next word is its value, not the text
+                    cleaned.append(a)
+                    continue
                 if not pattern_done and not a.startswith("-"):
                     pattern_done = True
                     continue
@@ -459,8 +504,10 @@ class PermissionFilter:
                     re.match(r"^-[a-zA-Z]*[rRd]", a) or _abbrev(a, "--recursive", 5)
                     or _abbrev(a, "--dereference-recursive", 5) or _abbrev(a, "--directories", 4)
                     for a in args):
-                includes = [a for a in args if a.startswith("--include=")]
-                if not includes or not all(glob_is_safe(a.split("=", 1)[1]) for a in includes):
+                includes = [a.split("=", 1)[1] for a in args if "=" in a and _abbrev(a, "--include", 5)]
+                if any(self._filter_reaches_secret(i) for i in includes):
+                    return f"{SECRET}--include that reaches a .env file of this folder"
+                if not includes or not all(glob_is_safe(i) for i in includes):
                     return ("recursive search in a folder with .env files: repeat it with "
                             "--include=, for example grep -rn --include=*.py TEXT .")
             files = [a for a in rest if not a.startswith("-")]
@@ -517,9 +564,12 @@ class PermissionFilter:
                 if not pattern and not kind:
                     return Decision(DENY, "Search without a file filter in a folder with .env files. "
                                           "Repeat it with glob (e.g. *.py) or type")
-                if pattern and not glob_is_safe(pattern):
+                if pattern and (not glob_is_safe(pattern) or self._filter_reaches_secret(pattern)):
                     return Decision(DENY, f"Search filter too wide in a folder with .env files ({pattern}). "
                                           "Repeat it with an extension, e.g. glob *.py")
+                if kind and self._type_reaches_secret(str(kind).lower()):
+                    return Decision(DENY, f"File type '{kind}' reaches a .env file of this folder. "
+                                          "Repeat it with glob, e.g. *.py")
                 if kind and str(kind).lower() not in GREP_SAFE_TYPES:
                     return Decision(DENY, f"File type '{kind}' can include dot files in a folder with "
                                           ".env files. Repeat it with glob, e.g. *.py")

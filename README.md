@@ -225,8 +225,8 @@ The bot obeys **only that chat id**.
 
 ## Hardened, and honest about it
 
-The permission filter went through **two independent AI security reviews** and its fixes are covered by
-**34 tests**; the search adds **65 more** (99 in total, also run on Linux). That makes it better, not bulletproof. The filter is a **safety net, not a cage**: it is not a sandbox, and
+The permission filter went through **three independent AI security reviews** and its fixes are covered by
+**38 tests**; the search adds **65 more** (103 in total, also run on Linux). That makes it better, not bulletproof. The filter is a **safety net, not a cage**: it is not a sandbox, and
 a human audit has not been done. [SECURITY.md](SECURITY.md) lists what it protects and, just as important,
 what it does not.
 

@@ -228,8 +228,8 @@ El bot obedece **solo a ese chat id**.
 
 ## Endurecido, y sin humo
 
-El filtro de permisos pasó por **dos revisiones de seguridad independientes hechas con IA** y sus arreglos
-están cubiertos por **34 pruebas**; la búsqueda añade **65 más** (99 en total, también pasadas en Linux).
+El filtro de permisos pasó por **tres revisiones de seguridad independientes hechas con IA** y sus arreglos
+están cubiertos por **38 pruebas**; la búsqueda añade **65 más** (103 en total, también pasadas en Linux).
 Eso la hace mejor, no a prueba de todo. El filtro es una **red de seguridad,
 no una jaula**: no es una caja aislada y todavía no hay una auditoría humana. [SECURITY.md](SECURITY.md)
 cuenta qué protege y, igual de importante, qué no.
